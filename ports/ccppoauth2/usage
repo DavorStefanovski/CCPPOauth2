@@ -1,0 +1,8 @@
+ccppoauth2 provides CMake targets:
+
+    find_package(CCPPOAuth2 CONFIG REQUIRED)
+    target_link_libraries(main PRIVATE CCPPOAuth2::ccppoauth2)
+
+Headers: #include "ccppoauth2/sso_provider.hpp"
+
+On Linux the OS credential store needs libsecret (libsecret-1-dev) installed on the system.

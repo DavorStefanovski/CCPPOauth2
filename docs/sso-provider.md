@@ -226,6 +226,7 @@ The `scripts/` folder has small tools, preconfigured for the X-Rite UAT example 
 | --- | --- |
 | `show_stored_user.bat` | Prints the stored user (subject, name, email, expiry). No tokens are printed |
 | `forget_stored_user.bat` | Deletes the stored session without contacting the provider |
+| `run_sso_user.bat` | Runs `sso_user` with settings you edit at the top of the file (client id, issuer, scopes, service). Takes `--userinfo`, `--logout` and `--end-session-url` |
 | `run_xrite_uat.bat` | Runs `sso_user` with the full X-Rite UAT settings. `-Logout` signs out |
 
 Use `-Service` and `-Account` with the `.ps1` versions to point them at your own entries.

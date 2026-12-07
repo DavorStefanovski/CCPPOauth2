@@ -30,7 +30,9 @@ options.service = "MyApp";
 
 SsoProvider sso(options);
 User user = sso.get_user();         // stored session, else silent refresh, else browser login
-call_api(user.access_token);        // call get_user() again before each use; it refreshes when needed
+// Send the token to your own API with your own HTTP code (the library does not make those calls):
+//   Authorization: Bearer <user.access_token>
+// Call get_user() again before each request; it refreshes the token when needed.
 sso.sign_out();                     // revokes the refresh token at the provider, forgets the session
 ```
 

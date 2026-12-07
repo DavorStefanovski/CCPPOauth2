@@ -57,6 +57,7 @@ User user = sso.get_user();      // browser only when there is no usable session
 | Example | What it shows |
 | --- | --- |
 | `examples/sso_user` | `SsoProvider` end to end: stored session, `--userinfo`, `--logout` |
+| `scripts/run_sso_user.bat` | A launcher for `sso_user`: edit the settings at the top, then run it |
 | `scripts/run_xrite_uat.bat` | A complete real-world configuration (OpenID discovery, https redirect with a local certificate, private window) |
 
 The environment variables are listed in [Reference](reference.md#environment-variables-used-by-the-examples).

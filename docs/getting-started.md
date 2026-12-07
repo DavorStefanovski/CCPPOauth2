@@ -35,6 +35,24 @@ target_link_libraries(my_app PRIVATE CCPPOAuth2::ccppoauth2)
 
 Configure your project with `-DCMAKE_PREFIX_PATH=C:\libs\ccppoauth2` and the same vcpkg toolchain (the package file looks for nlohmann-json, OpenSSL, Boost and Threads).
 
+### Option C: vcpkg (overlay port)
+
+The repository contains a vcpkg port in `ports/ccppoauth2`. Point vcpkg at it and depend on `ccppoauth2` like any other package.
+
+Manifest mode (a `vcpkg.json` in your project):
+
+```json
+{ "dependencies": ["ccppoauth2"] }
+```
+
+```powershell
+cmake -B build -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_OVERLAY_PORTS=C:/path/to/CCPPOAuth2/ports
+```
+
+Or, for a classic install: `vcpkg install ccppoauth2 --overlay-ports=C:/path/to/CCPPOAuth2/ports`.
+
+Your `CMakeLists.txt` is the same as for option B (`find_package(CCPPOAuth2 CONFIG REQUIRED)` and link `CCPPOAuth2::ccppoauth2`). vcpkg builds the library and its dependencies together. The port builds the checkout it lives in, so it is not yet in vcpkg's public registry.
+
 On Windows the library is built as a static library by default, so no extra DLL is needed for the library itself. OpenSSL's DLLs come from vcpkg and must sit next to your executable. vcpkg's CMake integration copies them for you when you use its toolchain file.
 
 ## Building this repository
