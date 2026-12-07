@@ -1,0 +1,20 @@
+{
+  "version": 3,
+  "cmakeMinimumRequired": { "major": 3, "minor": 21, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "default",
+      "displayName": "vcpkg (manifest mode)",
+      "binaryDir": "${sourceDir}/build",
+      "toolchainFile": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake"
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "login-xrite-uat",
+      "displayName": "X-Rite UAT login (Autura-Local) in an incognito / InPrivate window",
+      "configurePreset": "default",
+      "targets": ["run_loopback_login_xrite_uat"]
+    }
+  ]
+}

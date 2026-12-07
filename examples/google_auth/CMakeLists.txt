@@ -7,8 +7,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 # --- Dependencies ---
-# No need to find_package for MiniOAuth2 when building together
-# find_package(MiniOAuth2 REQUIRED) 
+# No need to find_package for CCPPOAuth2 when building together
+# find_package(CCPPOAuth2 REQUIRED) 
 
 include(FetchContent)
 
@@ -53,7 +53,7 @@ find_package(OpenSSL REQUIRED)
 add_executable(google_auth_example main.cpp)
 
 target_link_libraries(google_auth_example PRIVATE
-    minioauth2
+    ccppoauth2
     Crow::Crow
     httplib::httplib
     OpenSSL::SSL
@@ -79,7 +79,7 @@ if(TARGET asio)
 endif()
 
 # Optional: Define where to find nlohmann/json if needed directly here
-# and not linked via minioauth2 interface
+# and not linked via ccppoauth2 interface
 # if(TARGET nlohmann_json::nlohmann_json)
 #    target_link_libraries(google_auth_example PRIVATE nlohmann_json::nlohmann_json)
 # endif()

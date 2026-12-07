@@ -1,6 +1,6 @@
-# Contributing to MiniOAuth2
+# Contributing to CCPPOAuth2
 
-First off, thank you for considering contributing to MiniOAuth2! We appreciate your time and effort.
+First off, thank you for considering contributing to CCPPOAuth2! We appreciate your time and effort.
 
 This document provides guidelines for contributing to the project.
 
@@ -14,7 +14,7 @@ This document provides guidelines for contributing to the project.
 ### Suggesting Enhancements
 
 *   Open an issue and provide a clear description of the suggested enhancement and its potential benefits.
-*   Explain why this enhancement would be useful to most MiniOAuth2 users.
+*   Explain why this enhancement would be useful to most CCPPOAuth2 users.
 *   Provide code examples if possible to illustrate the use case.
 
 ### Pull Requests
@@ -30,7 +30,7 @@ This document provides guidelines for contributing to the project.
 We are actively looking for contributions in the following areas:
 
 *   **More Unit Tests:** Expanding test coverage for existing and new functionality is always welcome. Especially for edge cases in parsing, encoding, and PKCE generation.
-*   **Additional OAuth Providers:** Adding predefined configurations (`minioauth2::config::ProviderName()`) for other popular OAuth 2.0 providers (e.g., GitHub, Microsoft, Facebook).
+*   **Additional OAuth Providers:** Adding predefined configurations (`ccppoauth2::config::ProviderName()`) for other popular OAuth 2.0 providers (e.g., GitHub, Microsoft, Facebook).
 *   **Token Refresh Flow:** Implementing helper functions for the token refresh grant type.
 *   **JWT Validation:** While full JWT validation is complex, adding basic claim validation (e.g., `exp`, `aud`, `iss`) could be a valuable optional feature (perhaps requiring another dependency).
 *   **Improved Error Handling:** Making error messages more specific and potentially introducing custom exception types.

@@ -16,14 +16,14 @@
 #include <cctype>  // For std::isxdigit, std::tolower
 #include <cstdint> // Needed by PicoSHA2 and potentially others
 
-#ifdef MINIOAUTH2_USE_NLOHMANN_JSON
+#ifdef CCPPOAUTH2_USE_NLOHMANN_JSON
 #include <nlohmann/json.hpp>
 #endif
 
 /**
- * @brief Main namespace for the MiniOAuth2 library.
+ * @brief Main namespace for the CCPPOAuth2 library.
  */
-namespace minioauth2 {
+namespace ccppoauth2 {
 
 //----------------------------------------------------------------------
 // Configuration
@@ -33,6 +33,14 @@ namespace minioauth2 {
  * @struct OAuthConfig
  * @brief Holds the necessary configuration for an OAuth 2.0 provider.
  */
+/// How the client proves its identity at the token, revocation, introspection and PAR endpoints.
+enum class ClientAuthMethod {
+    SecretPost,    ///< client_id and client_secret in the form body (client_secret_post). Without a secret: client_id only.
+    SecretBasic,   ///< HTTP Basic header (client_secret_basic, RFC 6749 2.3.1).
+    PrivateKeyJwt, ///< Signed JWT assertion (private_key_jwt, RFC 7523); see OAuthConfig::client_private_key_pem.
+    None           ///< Public client: client_id only.
+};
+
 struct OAuthConfig {
     std::string client_id;              ///< The client ID issued by the authorization server.
     std::string client_secret;          ///< The client secret (needed for token exchange with some providers).
@@ -40,6 +48,25 @@ struct OAuthConfig {
     std::string token_endpoint;         ///< The token endpoint URL.
     std::string redirect_uri;           ///< The client's redirect URI.
     std::vector<std::string> default_scopes; ///< Default scopes to request if not overridden.
+
+    // --- OpenID Connect / extra endpoints. All optional; discover_provider() fills them in. ---
+    std::string issuer;                 ///< Expected "iss" of ID tokens. Enables ID token validation together with jwks_uri.
+    std::string jwks_uri;               ///< Where the provider publishes its signing keys.
+    std::string userinfo_endpoint;
+    std::string revocation_endpoint;    ///< RFC 7009.
+    std::string introspection_endpoint; ///< RFC 7662.
+    std::string end_session_endpoint;   ///< OIDC RP-Initiated Logout.
+    std::string device_authorization_endpoint; ///< RFC 8628.
+    std::string pushed_authorization_request_endpoint; ///< RFC 9126.
+    bool require_pushed_authorization_requests = false; ///< The provider only accepts PAR.
+    /// The provider adds "iss" to authorization responses (RFC 9207); a response without it is then rejected.
+    bool authorization_response_iss_required = false;
+
+    // --- Client authentication ---
+    ClientAuthMethod client_auth = ClientAuthMethod::SecretPost;
+    std::string client_private_key_pem; ///< PrivateKeyJwt: PEM private key (RSA or EC P-256/384).
+    std::string client_key_id;          ///< PrivateKeyJwt: "kid" header, if the provider needs one.
+    std::string client_assertion_alg = "RS256"; ///< PrivateKeyJwt: RS256/384/512, PS256, ES256/384.
 };
 
 /**
@@ -52,14 +79,17 @@ namespace config {
      * @return OAuthConfig for Google.
      */
     inline OAuthConfig Google() {
-        return {
-            "", // Needs to be set by the application (e.g., from environment variables)
-            "", // Needs to be set by the application
-            "https://accounts.google.com/o/oauth2/v2/auth",
-            "https://oauth2.googleapis.com/token",
-            "", // Needs to be set by the application
-            {"openid", "profile", "email"}
-        };
+        OAuthConfig c;
+        // client_id, client_secret and redirect_uri need to be set by the application
+        c.authorization_endpoint = "https://accounts.google.com/o/oauth2/v2/auth";
+        c.token_endpoint = "https://oauth2.googleapis.com/token";
+        c.default_scopes = {"openid", "profile", "email"};
+        c.issuer = "https://accounts.google.com";
+        c.jwks_uri = "https://www.googleapis.com/oauth2/v3/certs";
+        c.userinfo_endpoint = "https://openidconnect.googleapis.com/v1/userinfo";
+        c.revocation_endpoint = "https://oauth2.googleapis.com/revoke";
+        c.device_authorization_endpoint = "https://oauth2.googleapis.com/device/code";
+        return c;
     }
 } // namespace config
 
@@ -638,10 +668,11 @@ inline std::string generate_random_string(std::size_t length = 43) {
     // but PKCE verifiers can use unreserved characters: A-Z / a-z / 0-9 / "-" / "." / "_" / "~"
     const std::string_view chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
     std::string result(length, '\x20'); // Use hex escape for space
+    // Draw straight from the OS entropy source. Seeding a Mersenne Twister with a
+    // single 32-bit value would leave only 2^32 possible verifiers/states.
     std::random_device rd;
-    std::mt19937 gen(rd());
-    std::uniform_int_distribution<> distrib(0, chars.length() - 1);
-    std::generate_n(result.begin(), length, [&]() { return chars[distrib(gen)]; });
+    std::uniform_int_distribution<std::size_t> distrib(0, chars.length() - 1);
+    std::generate_n(result.begin(), length, [&]() { return chars[distrib(rd)]; });
     return result;
 }
 
@@ -676,6 +707,7 @@ inline std::string generate_code_challenge(std::string_view code_verifier, std::
  */
 struct AuthorizationRequest {
     std::string state;                 ///< Generated 'state' parameter. Store this to validate upon callback.
+    std::string nonce;                 ///< OIDC 'nonce' (only when the scopes include "openid"). Check it in the ID token.
     std::string code_verifier;         ///< Generated PKCE 'code_verifier'. Store this securely until token exchange.
     std::string code_challenge;        ///< Generated PKCE 'code_challenge'.
     std::string code_challenge_method; ///< PKCE method used ("plain" or "S256").
@@ -714,10 +746,18 @@ inline AuthorizationRequest build_authorization_request(
 
     const auto& scopes_to_use = scopes.empty() ? config.default_scopes : scopes;
     if (!scopes_to_use.empty()) {
-        url_ss << "&scope=";
+        // Scopes are space-delimited (RFC 6749 3.3); the delimiter itself must be encoded too.
+        std::string joined;
         for (size_t i = 0; i < scopes_to_use.size(); ++i) {
-            url_ss << detail::url_encode(scopes_to_use[i]) << (i == scopes_to_use.size() - 1 ? "" : " ");
+            if (i) joined += ' ';
+            joined += scopes_to_use[i];
         }
+        url_ss << "&scope=" << detail::url_encode(joined);
+    }
+    // OpenID Connect: bind the ID token to this request so a captured one cannot be replayed.
+    if (std::find(scopes_to_use.begin(), scopes_to_use.end(), "openid") != scopes_to_use.end()) {
+        req.nonce = generate_random_string(32);
+        url_ss << "&nonce=" << detail::url_encode(req.nonce);
     }
     // Add other optional parameters if needed, e.g., prompt, login_hint
 
@@ -775,11 +815,11 @@ inline TokenExchangeRequest build_token_exchange_request(
 }
 
 
-#ifdef MINIOAUTH2_USE_NLOHMANN_JSON
+#ifdef CCPPOAUTH2_USE_NLOHMANN_JSON
 /**
  * @struct TokenResponse
  * @brief Represents a parsed response from the token endpoint.
- * @note This structure is available only if `MINIOAUTH2_USE_NLOHMANN_JSON` is defined.
+ * @note This structure is available only if `CCPPOAUTH2_USE_NLOHMANN_JSON` is defined.
  */
 struct TokenResponse {
     std::string access_token;                 ///< The access token.
@@ -789,6 +829,9 @@ struct TokenResponse {
     std::optional<std::string> id_token;      ///< Optional ID token (for OpenID Connect).
     std::optional<std::string> scope;         ///< Scopes granted with the token.
     nlohmann::json raw_response;              ///< The full raw JSON response.
+    /// Claims of id_token, present only after they were VERIFIED (signature, iss, aud, exp, nonce), which
+    /// run_pkce_login does when it can. Empty means "not verified", not "no claims".
+    std::optional<nlohmann::json> id_token_claims;
 };
 
 /**
@@ -796,7 +839,7 @@ struct TokenResponse {
  * @param json_response The nlohmann::json object representing the response.
  * @return A TokenResponse struct.
  * @throws nlohmann::json::exception If parsing fails or required fields are missing.
- * @note This function is available only if `MINIOAUTH2_USE_NLOHMANN_JSON` is defined.
+ * @note This function is available only if `CCPPOAUTH2_USE_NLOHMANN_JSON` is defined.
  */
 inline TokenResponse parse_token_response(const nlohmann::json& json_response) {
     TokenResponse resp;
@@ -807,8 +850,18 @@ inline TokenResponse parse_token_response(const nlohmann::json& json_response) {
     }
 
     resp.access_token = json_response.at("access_token").get<std::string>();
-    resp.token_type = json_response.at("token_type").get<std::string>();
-    resp.expires_in = json_response.value("expires_in", 0); // Gracefully handle if missing
+    // RFC 6749 requires token_type, but some providers omit it; Bearer is what they mean.
+    resp.token_type = json_response.contains("token_type") && json_response.at("token_type").is_string()
+                          ? json_response.at("token_type").get<std::string>()
+                          : "Bearer";
+    // Usually a number, but some providers send it as a string. Missing = 0.
+    if (const auto it = json_response.find("expires_in"); it != json_response.end()) {
+        if (it->is_number()) {
+            resp.expires_in = static_cast<int>(it->get<double>());
+        } else if (it->is_string()) {
+            try { resp.expires_in = std::stoi(it->get<std::string>()); } catch (const std::exception&) {}
+        }
+    }
 
     if (json_response.contains("refresh_token") && !json_response.at("refresh_token").is_null()) {
         resp.refresh_token = json_response.at("refresh_token").get<std::string>();
@@ -828,7 +881,7 @@ inline TokenResponse parse_token_response(const nlohmann::json& json_response) {
  * @param response_body The string containing the JSON response.
  * @return A TokenResponse struct.
  * @throws std::runtime_error If JSON parsing fails or required fields are missing.
- * @note This function is available only if `MINIOAUTH2_USE_NLOHMANN_JSON` is defined.
+ * @note This function is available only if `CCPPOAUTH2_USE_NLOHMANN_JSON` is defined.
  */
 inline TokenResponse parse_token_response(std::string_view response_body) {
      try {
@@ -846,7 +899,7 @@ inline TokenResponse parse_token_response(std::string_view response_body) {
  * Does not validate the signature or any claims. Only decodes and parses the JSON payload.
  * @param jwt_string The JWT string (typically an id_token).
  * @return nlohmann::json object of the payload, or std::nullopt if parsing fails.
- * @note This function is available only if `MINIOAUTH2_USE_NLOHMANN_JSON` is defined.
+ * @note This function is available only if `CCPPOAUTH2_USE_NLOHMANN_JSON` is defined.
  * @warning This function DOES NOT VALIDATE the JWT signature or claims like 'exp', 'aud', 'iss'.
  *          For production use, a full JWT validation library is recommended if relying on claims.
  */
@@ -869,7 +922,7 @@ inline std::optional<nlohmann::json> parse_jwt_payload(std::string_view jwt_stri
     }
 }
 
-#endif // MINIOAUTH2_USE_NLOHMANN_JSON
+#endif // CCPPOAUTH2_USE_NLOHMANN_JSON
 
 //----------------------------------------------------------------------
 // Utility Functions
@@ -911,4 +964,4 @@ inline std::map<std::string, std::string> parse_query_params(std::string_view qu
     return params;
 }
 
-} // namespace minioauth2 
+} // namespace ccppoauth2 

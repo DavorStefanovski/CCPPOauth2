@@ -1,0 +1,18 @@
+@PACKAGE_INIT@
+
+include(CMakeFindDependencyMacro)
+
+# Public dependency (nlohmann::json appears in the headers).
+find_dependency(nlohmann_json CONFIG)
+
+# Needed to link a static libccppoauth2 (harmless for a shared one).
+find_dependency(OpenSSL)
+find_dependency(Boost)
+find_dependency(Threads)
+
+if("@CCPPOAUTH2_SECRET_BACKEND@" STREQUAL "libsecret")
+    find_dependency(PkgConfig)
+    pkg_check_modules(LIBSECRET REQUIRED IMPORTED_TARGET libsecret-1)
+endif()
+
+include("${CMAKE_CURRENT_LIST_DIR}/CCPPOAuth2Targets.cmake")

@@ -1,5 +1,5 @@
 #include "crow.h"
-#include "minioauth2.hpp"
+#include "ccppoauth2.hpp"
 #define CPPHTTPLIB_OPENSSL_SUPPORT // Ensure this is defined before including httplib.h
 #include "httplib.h" // Include cpp-httplib
 #include <iostream>
@@ -39,7 +39,7 @@ int main()
         return 1;
     }
 
-    minioauth2::OAuthConfig google_config = minioauth2::config::Google();
+    ccppoauth2::OAuthConfig google_config = ccppoauth2::config::Google();
     google_config.client_id = google_client_id_env;
     google_config.client_secret = google_client_secret_env;
     google_config.redirect_uri = redirect_uri;
@@ -50,7 +50,7 @@ int main()
     ([&](const crow::request& /*req*/, crow::response& res){
         try {
             // 1. Build the authorization request
-            auto auth_request = minioauth2::build_authorization_request(google_config);
+            auto auth_request = ccppoauth2::build_authorization_request(google_config);
 
             // 2. Store state -> code_verifier mapping (INSECURE - use proper sessions! See WARNING above)
             {
@@ -84,7 +84,7 @@ int main()
             if (q_pos != std::string::npos) {
                 query_string = req.raw_url.substr(q_pos + 1);
             }
-            auto params = minioauth2::parse_query_params(query_string);
+            auto params = ccppoauth2::parse_query_params(query_string);
 
             auto code_it = params.find("code");
             auto state_it = params.find("state");
@@ -117,8 +117,8 @@ int main()
 
             std::cout << "Received callback. Code: " << code << ", State: " << received_state << std::endl;
 
-            // 3. Prepare the token exchange request (using minioauth2)
-            auto token_req = minioauth2::build_token_exchange_request(google_config, code, code_verifier);
+            // 3. Prepare the token exchange request (using ccppoauth2)
+            auto token_req = ccppoauth2::build_token_exchange_request(google_config, code, code_verifier);
 
             std::cout << "\n--- Preparing Token Exchange Request --- " << std::endl;
             std::cout << "URL: " << token_req.url << std::endl;
@@ -193,16 +193,16 @@ int main()
             token_response_body = http_res->body;
 
             // 5. Parse the token response (Now using the actual response)
-            #ifdef MINIOAUTH2_USE_NLOHMANN_JSON
+            #ifdef CCPPOAUTH2_USE_NLOHMANN_JSON
                 try {
                     // Explicitly cast to string_view to resolve ambiguity
-                    auto token_response = minioauth2::parse_token_response(std::string_view{token_response_body});
+                    auto token_response = ccppoauth2::parse_token_response(std::string_view{token_response_body});
                     std::cout << "Access Token: " << token_response.access_token << std::endl;
                     if(token_response.id_token) {
                          std::cout << "ID Token received." << std::endl;
                         // TODO: Validate ID token!
                         // Try parsing payload (NO VALIDATION)
-                        auto payload = minioauth2::parse_jwt_payload(*token_response.id_token);
+                        auto payload = ccppoauth2::parse_jwt_payload(*token_response.id_token);
                         if (payload && payload->contains("email")) {
                            std::string user_email = payload->value("email", "(email not found in ID token)");
                            return crow::response(200, "Login Successful! Welcome, " + user_email + "<br/>(Token parsing successful)");
@@ -214,12 +214,12 @@ int main()
                 } catch (const nlohmann::json::exception& e) { // More specific catch
                     std::cerr << "Failed to parse token JSON response: " << e.what() << std::endl;
                     return crow::response(500, "Failed to parse token response JSON: " + std::string(e.what()));
-                } catch (const std::runtime_error& e) { // Catch other minioauth2 errors
+                } catch (const std::runtime_error& e) { // Catch other ccppoauth2 errors
                     std::cerr << "Error processing token response: " << e.what() << std::endl;
                     return crow::response(500, "Error processing token response: " + std::string(e.what()));
                 }
             #else
-                 return crow::response(501, "Token parsing requires nlohmann/json. Enable MINIOAUTH2_USE_NLOHMANN_JSON.");
+                 return crow::response(501, "Token parsing requires nlohmann/json. Enable CCPPOAUTH2_USE_NLOHMANN_JSON.");
             #endif
 
         } catch (const std::exception& e) {
@@ -233,7 +233,7 @@ int main()
     CROW_ROUTE(app, "/")
     ([](){
         return R"(<html><body>
-            <h1>MiniOAuth2 Google Example (Crow)</h1>
+            <h1>CCPPOAuth2 Google Example (Crow)</h1>
             <p>Click the button to log in with your Google account.</p>
             <form action="/login" method="get">
                 <button type="submit">Login with Google</button>

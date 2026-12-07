@@ -1,24 +1,24 @@
 #include "gtest/gtest.h"
-#include "minioauth2.hpp" // To access functions to test
+#include "ccppoauth2.hpp" // To access functions to test
 
 // Test fixture for utility functions if needed, or just plain TEST_F/TEST
 
 TEST(Base64UrlEncodeTest, HandlesEmptyString) {
-    EXPECT_EQ(minioauth2::detail::base64_url_encode(""), "");
+    EXPECT_EQ(ccppoauth2::detail::base64_url_encode(""), "");
 }
 
 TEST(Base64UrlEncodeTest, EncodesSimpleString) {
     // "Hello" -> "SGVsbG8"
-    EXPECT_EQ(minioauth2::detail::base64_url_encode("Hello"), "SGVsbG8");
+    EXPECT_EQ(ccppoauth2::detail::base64_url_encode("Hello"), "SGVsbG8");
 }
 
 TEST(Base64UrlEncodeTest, EncodesStringRequiringPaddingRemoval) {
     // Standard Base64 for "Man" is "TWFu", no padding, so Base64URL is the same.
-    EXPECT_EQ(minioauth2::detail::base64_url_encode("Man"), "TWFu");
+    EXPECT_EQ(ccppoauth2::detail::base64_url_encode("Man"), "TWFu");
     // Standard Base64 for "Ma" is "TWE=", Base64URL is "TWE".
-    EXPECT_EQ(minioauth2::detail::base64_url_encode("Ma"), "TWE");
+    EXPECT_EQ(ccppoauth2::detail::base64_url_encode("Ma"), "TWE");
     // Standard Base64 for "M" is "TQ==", Base64URL is "TQ".
-    EXPECT_EQ(minioauth2::detail::base64_url_encode("M"), "TQ");
+    EXPECT_EQ(ccppoauth2::detail::base64_url_encode("M"), "TQ");
 }
 
 TEST(Base64UrlEncodeTest, HandlesURLSpecificCharacters) {
@@ -38,13 +38,13 @@ TEST(Base64UrlEncodeTest, HandlesURLSpecificCharacters) {
     // For `code_challenge = base64url(sha256(code_verifier))`, the input to base64url is raw binary data.
 
     std::string binary_input_1 = { (char)0x14, (char)0xfb, (char)0x9c, (char)0x03, (char)0xd9, (char)0x7e };
-    EXPECT_EQ(minioauth2::detail::base64_url_encode(binary_input_1), "FPucA9l-"); // Standard: FPucA9l+ 
+    EXPECT_EQ(ccppoauth2::detail::base64_url_encode(binary_input_1), "FPucA9l-"); // Standard: FPucA9l+ 
 
     std::string binary_input_2 = { (char)0x14, (char)0xfb, (char)0x9c, (char)0x03, (char)0xd9 };
-    EXPECT_EQ(minioauth2::detail::base64_url_encode(binary_input_2), "FPucA9k"); // Standard: FPucA9k= 
+    EXPECT_EQ(ccppoauth2::detail::base64_url_encode(binary_input_2), "FPucA9k"); // Standard: FPucA9k= 
 
     std::string binary_input_3 = { (char)0x14, (char)0xfb, (char)0x9c, (char)0x03 };
-    EXPECT_EQ(minioauth2::detail::base64_url_encode(binary_input_3), "FPucAw"); // Standard: FPucAw==
+    EXPECT_EQ(ccppoauth2::detail::base64_url_encode(binary_input_3), "FPucAw"); // Standard: FPucAw==
 }
 
 // TODO: Add tests for base64_url_decode

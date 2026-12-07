@@ -1,6 +1,6 @@
-# MiniOAuth2 Google Authentication Example (Crow)
+# CCPPOAuth2 Google Authentication Example (Crow)
 
-This example demonstrates how to use the `MiniOAuth2` library with the [Crow C++ microframework](https://github.com/CrowCpp/Crow) to implement a "Login with Google" flow using the OAuth 2.0 Authorization Code Grant with PKCE.
+This example demonstrates how to use the `CCPPOAuth2` library with the [Crow C++ microframework](https://github.com/CrowCpp/Crow) to implement a "Login with Google" flow using the OAuth 2.0 Authorization Code Grant with PKCE.
 
 ## Features
 
@@ -8,7 +8,7 @@ This example demonstrates how to use the `MiniOAuth2` library with the [Crow C++
 - Redirects the user to Google for authentication and consent.
 - Handles the callback from Google at `/callback`.
 - Retrieves the authorization code and validates the `state` parameter.
-- Uses `MiniOAuth2` helpers to prepare the token exchange request.
+- Uses `CCPPOAuth2` helpers to prepare the token exchange request.
 - **Note:** This example *does not* include an HTTP client to perform the actual token exchange. It only shows how to prepare the request.
 - Shows basic parsing of the token response (requires `nlohmann/json`).
 
@@ -27,7 +27,7 @@ This example demonstrates how to use the `MiniOAuth2` library with the [Crow C++
     *   Navigate to "APIs & Services" > "Credentials".
     *   Click "Create Credentials" > "OAuth client ID".
     *   Choose "Web application" as the application type.
-    *   Give it a name (e.g., "MiniOAuth2 Crow Example").
+    *   Give it a name (e.g., "CCPPOAuth2 Crow Example").
     *   Under "Authorized redirect URIs", add `http://localhost:18080/callback`.
     *   Click "Create".
     *   Copy the **Client ID** and **Client Secret**. You will need them shortly.
@@ -51,16 +51,16 @@ This example demonstrates how to use the `MiniOAuth2` library with the [Crow C++
 
 ## Build and Run
 
-1.  **Clone the main `MiniOAuth2` repository (if you haven't already):**
+1.  **Clone the main `CCPPOAuth2` repository (if you haven't already):**
     ```bash
-    git clone https://github.com/your-username/minioauth2.git # Replace with actual URL
-    cd minioauth2
+    git clone https://github.com/your-username/ccppoauth2.git # Replace with actual URL
+    cd ccppoauth2
     ```
 
-2.  **Configure CMake (from the root `minioauth2` directory):**
+2.  **Configure CMake (from the root `ccppoauth2` directory):**
     This command enables building examples and downloads dependencies (Crow, Asio, nlohmann/json).
     ```bash
-    cmake -B build -S . -DMINIOAUTH2_BUILD_EXAMPLES=ON -DMINIOAUTH2_USE_NLOHMANN_JSON=ON
+    cmake -B build -S . -DCCPPOAUTH2_BUILD_EXAMPLES=ON -DCCPPOAUTH2_USE_NLOHMANN_JSON=ON
     ```
 
 3.  **Build the project:**
@@ -85,4 +85,4 @@ This example demonstrates how to use the `MiniOAuth2` library with the [Crow C++
 ## Notes
 
 - **Security:** The state/code_verifier storage in this example uses a simple `std::map` with a mutex. **This is not secure or scalable for production.** Use proper server-side session management (e.g., secure cookies, Redis, database) in a real application.
-- **HTTP Client:** To complete the flow, you would need to add an HTTP client library (like [cpr](https://github.com/libcpr/cpr), [cpp-httplib](https://github.com/yhirose/cpp-httplib)) to send the `TokenExchangeRequest` prepared by `MiniOAuth2` to Google's token endpoint. 
+- **HTTP Client:** To complete the flow, you would need to add an HTTP client library (like [cpr](https://github.com/libcpr/cpr), [cpp-httplib](https://github.com/yhirose/cpp-httplib)) to send the `TokenExchangeRequest` prepared by `CCPPOAuth2` to Google's token endpoint. 

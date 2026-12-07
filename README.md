@@ -1,136 +1,100 @@
-# MiniOAuth2
+# CCPPOAuth2
 
-A header-only C++20 library for simplifying the OAuth 2.0 Authorization Code Flow with PKCE, designed with [CrowCpp](https://github.com/CrowCpp/Crow) in mind, but usable independently.
+A C++20 OAuth 2.0 / OpenID Connect **client** library for desktop apps. `SsoProvider` signs the user in through their browser (authorization code + PKCE, RFC 7636 and RFC 8252), validates the ID token, and keeps the session in the operating system's credential store. The next run is signed in without opening a browser.
 
-Author: [Mhr1375](https://github.com/Mhr1375)
+**Documentation:** start with [docs/getting-started.md](docs/getting-started.md). The [docs index](docs/README.md) links the `SsoProvider` guide, security notes, reference tables and troubleshooting.
 
-## Features
+HTTP and TLS use [Boost.Beast](https://www.boost.org/doc/libs/release/libs/beast/) (with OpenSSL). Dependencies are managed with [vcpkg](https://vcpkg.io) in manifest mode.
 
-*   **Header-Only:** Easy integration, just include `minioauth2.hpp`.
-*   **C++20:** Uses modern C++ features.
-*   **PKCE Support:** Implements Proof Key for Code Exchange (RFC 7636) using SHA-256 (`S256` method) for enhanced security, especially for public clients (like native apps or SPAs).
-*   **Helper Utilities:** Includes functions for generating secure random strings (`state`, `code_verifier`), URL-safe Base64 encoding/decoding, URL encoding/decoding, SHA-256 hashing (via embedded PicoSHA2), and building authorization/token request parameters.
-*   **Optional JSON Parsing:** Can use `nlohmann/json` (if `MINIOAUTH2_USE_NLOHMANN_JSON` is defined via CMake) to parse token responses and JWT payloads (ID tokens). **Note:** JWT parsing does *not* validate signatures or claims.
-*   **Crow Example:** Includes an example (`examples/google_auth`) demonstrating usage with CrowCpp for a basic Google login flow.
+Originally based on MiniOAuth2 by [Mhr1375](https://github.com/Mhr1375) (MIT License).
+
+## Usage
+
+```cpp
+#include "ccppoauth2/discovery.hpp"
+#include "ccppoauth2/sso_provider.hpp"
+
+using namespace ccppoauth2;
+
+SsoOptions options;
+// Endpoints, issuer and signing keys come from <issuer>/.well-known/openid-configuration.
+// A client secret is optional: without one the client is treated as public.
+options.flow.config = discover_config(HttpClient(), "https://login.example.com", "my-client-id");
+// Scopes are the permissions you ask the user to grant:
+//   openid => ID token (who the user is), profile/email => name and email claims,
+//   offline_access => refresh token, which makes later runs sign in without a browser.
+options.flow.scopes = {"openid", "profile", "email", "offline_access"};
+// The name your saved login is filed under in the OS credential store (<service>/<account>).
+// Use your app's name; apps with the same service share one session.
+options.service = "MyApp";
+
+SsoProvider sso(options);
+User user = sso.get_user();         // stored session, else silent refresh, else browser login
+call_api(user.access_token);        // call get_user() again before each use; it refreshes when needed
+sso.sign_out();                     // revokes the refresh token at the provider, forgets the session
+```
+
+- `try_get_user()` never opens a browser and returns `std::nullopt` when the user must sign in. Use it at startup of a GUI app.
+- `User::id_token_verified` says whether the claims were validated.
+- Without a refresh token the session lasts only until the access token expires.
+- The redirect URI is `http://127.0.0.1:<port>/callback`, with the port chosen at runtime, unless you set `options.flow.port`. Your provider must accept loopback redirects (Google "Desktop app" clients do). No TLS is needed for that: the redirect never leaves your machine.
+- TLS options are only for providers where your client is registered with one exact HTTPS redirect, such as `https://localhost:9000/signin-oidc`. Then you also set the port, path, host and a certificate:
+
+  ```cpp
+  options.flow.port = 9000;
+  options.flow.callback_path = "/signin-oidc";
+  options.flow.redirect_host = "localhost";
+  options.flow.tls_cert_file = "localhost.pem";   // PEM certificate
+  options.flow.tls_key_file  = "localhost.key";   // PEM private key
+  ```
+
+  Details and how to make a local certificate: [exact redirect URIs](docs/sso-provider.md#registered-with-an-exact-redirect-uri). Requests to the provider always verify TLS certificates; that cannot be turned off.
+
+Where the session is kept:
+
+| Platform | Backend | Notes |
+|---|---|---|
+| Windows | Credential Manager | Tested. Values larger than one credential are split over several. |
+| macOS | Keychain (Security.framework) | Not yet compiled or tested. |
+| Linux | Secret Service via libsecret | Needs `libsecret-1-dev` at build time and a running keyring (GNOME Keyring, KWallet) at runtime. Not yet compiled or tested. |
 
 ## Dependencies
 
-*   **Core Library:** Requires a C++20 compliant compiler. Optionally uses `nlohmann/json` (fetched via CMake `FetchContent`).
-*   **Google Auth Example:**
-    *   [CrowCpp](https://github.com/CrowCpp/Crow) (fetched via CMake `FetchContent`).
-    *   [cpp-httplib](https://github.com/yhirose/cpp-httplib) (fetched via CMake `FetchContent`) for making HTTP requests.
-    *   **OpenSSL:** Required by `cpp-httplib` for HTTPS communication. Must be installed separately on the system and findable by CMake.
+All come from `vcpkg.json`: `boost-asio`, `boost-beast`, `openssl`, `nlohmann-json`, and `gtest` (the `tests` feature, on by default).
 
 ## Building
 
-This project uses CMake for building the library (as an INTERFACE target) and the example.
+Prerequisites: a C++20 compiler, CMake 3.21+, and vcpkg with `VCPKG_ROOT` set.
 
-### Prerequisites
+```powershell
+cmake --preset default
+cmake --build build --config Debug
+ctest --test-dir build -C Debug --output-on-failure
+```
 
-1.  **C++20 Compiler:** (e.g., GCC 10+, Clang 10+, MSVC v19.28+).
-2.  **CMake:** Version 3.15 or higher.
-3.  **Git:** For cloning and fetching dependencies.
-4.  **(For Example)** **OpenSSL Development Libraries:**
-    *   **Linux (apt):** `sudo apt-get update && sudo apt-get install libssl-dev`
-    *   **macOS (brew):** `brew install openssl` (CMake might need hints like `-DOPENSSL_ROOT_DIR=$(brew --prefix openssl)`)
-    *   **Windows:**
-        *   **Recommended: `vcpkg`**
-            1.  Install [vcpkg](https://vcpkg.io/en/getting-started.html).
-            2.  Install OpenSSL: `vcpkg install openssl:x64-windows` (or your target triplet).
-            3.  Configure CMake with the vcpkg toolchain file:
-                ```bash
-                cmake -B build -S . -DCMAKE_TOOLCHAIN_FILE=[path/to/vcpkg]/scripts/buildsystems/vcpkg.cmake
-                ```
-        *   **Manual Installation:**
-            1.  Download and install pre-compiled binaries (including **development headers and libraries**) from a trusted source (e.g., [Shining Light Productions](https://slproweb.com/products/Win32OpenSSL.html)). Make sure to install the version matching your target architecture (e.g., Win64).
-            2.  Configure CMake, telling it where to find OpenSSL:
-                ```bash
-                cmake -B build -S . -DOPENSSL_ROOT_DIR="C:/path/to/OpenSSL-Win64"
-                ```
-                (Replace the path with your actual installation directory). CMake should automatically find the includes and libraries within this root directory if the installation layout is standard.
+The first configure builds Boost and OpenSSL through vcpkg, which takes a few minutes. Without presets, pass `-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake`.
 
-### Build Steps
+Options: `CCPPOAUTH2_BUILD_EXAMPLES`, `CCPPOAUTH2_BUILD_TESTS` (both ON for a top-level build, OFF as a subproject), `CCPPOAUTH2_BUILD_CROW_EXAMPLE` (the older Crow/httplib example, OFF by default).
 
-1.  **Clone the repository:**
-    ```bash
-    git clone https://github.com/Mhr1375/MiniOAuth2.git # Or your fork's URL
-    cd MiniOAuth2
-    ```
-2.  **Configure CMake:** (Choose ONE of the Windows methods if applicable)
-    ```bash
-    # Standard (Linux/macOS with OpenSSL installed system-wide or via brew)
-    cmake -B build -S . -DMINIOAUTH2_BUILD_EXAMPLE=ON -DMINIOAUTH2_USE_NLOHMANN_JSON=ON
+To consume it from another CMake project, either `add_subdirectory` it, or `cmake --install` it and use `find_package(CCPPOAuth2 CONFIG REQUIRED)`. Both give you the target `CCPPOAuth2::ccppoauth2`. Linux builds look for libsecret through pkg-config (`-DCCPPOAUTH2_WITH_LIBSECRET=OFF` to skip it).
 
-    # Windows with vcpkg
-    # cmake -B build -S . -DCMAKE_TOOLCHAIN_FILE=[path/to/vcpkg]/scripts/buildsystems/vcpkg.cmake -DMINIOAUTH2_BUILD_EXAMPLE=ON -DMINIOAUTH2_USE_NLOHMANN_JSON=ON
+## Running the example
 
-    # Windows with manual OpenSSL install
-    # cmake -B build -S . -DOPENSSL_ROOT_DIR="C:/path/to/OpenSSL-Win64" -DMINIOAUTH2_BUILD_EXAMPLE=ON -DMINIOAUTH2_USE_NLOHMANN_JSON=ON
-    ```
-    *   `-DMINIOAUTH2_BUILD_EXAMPLE=ON`: Builds the `google_auth_example`. (Default is ON)
-    *   `-DMINIOAUTH2_USE_NLOHMANN_JSON=ON`: Enables `nlohmann/json` support. (Default is ON)
+`examples/sso_user` signs in through `SsoProvider` against Google by default.
 
-3.  **Build:**
-    ```bash
-    cmake --build build
-    ```
-    *   On Windows with Visual Studio, you might need to specify the configuration: `cmake --build build --config Release` (or `Debug`).
+1. In the Google Cloud Console create an OAuth client of type **Desktop app**.
+2. Set `OAUTH_CLIENT_ID` (and `OAUTH_CLIENT_SECRET`, which Google still issues for desktop clients).
+3. Run it:
 
-## Running the Google Auth Example
+```powershell
+$env:OAUTH_CLIENT_ID = "YOUR_ID.apps.googleusercontent.com"
+$env:OAUTH_CLIENT_SECRET = "YOUR_SECRET"
+.\build\examples\sso_user\Debug\sso_user.exe
+```
 
-1.  **Set up Google Cloud Credentials:**
-    *   Go to the [Google Cloud Console](https://console.cloud.google.com/).
-    *   Create a new project or select an existing one.
-    *   Go to "APIs & Services" -> "Credentials".
-    *   Create new "OAuth client ID" credentials.
-    *   Choose "Web application" as the application type.
-    *   Add an "Authorized redirect URI": `http://localhost:18080/callback` (This must match the `redirect_uri` used in the code).
-    *   Note down your "Client ID" and "Client Secret".
+Run it a second time: it prints the same user without opening the browser. `--userinfo` calls the UserInfo endpoint and `--logout` signs out.
 
-2.  **Set Environment Variables:** Before running the example, set the following environment variables in your terminal:
-    *   `GOOGLE_CLIENT_ID`: Your Google Client ID.
-    *   `GOOGLE_CLIENT_SECRET`: Your Google Client Secret.
-    *   `GOOGLE_REDIRECT_URI`: The redirect URI you configured (`http://localhost:18080/callback`).
-    *   **Example (PowerShell):**
-        ```powershell
-        $env:GOOGLE_CLIENT_ID="YOUR_ID.apps.googleusercontent.com"
-        $env:GOOGLE_CLIENT_SECRET="YOUR_SECRET"
-        $env:GOOGLE_REDIRECT_URI="http://localhost:18080/callback"
-        ```
-    *   **Example (Bash/Zsh):**
-        ```bash
-        export GOOGLE_CLIENT_ID="YOUR_ID.apps.googleusercontent.com"
-        export GOOGLE_CLIENT_SECRET="YOUR_SECRET"
-        export GOOGLE_REDIRECT_URI="http://localhost:18080/callback"
-        ```
-
-3.  **Run the Executable:**
-    *   Navigate to the project root directory in your terminal.
-    *   Run the compiled example:
-        *   **Windows:** `.\\build\\examples\\google_auth\\Debug\\google_auth_example.exe` (or `Release` if built with that config)
-        *   **Linux/macOS:** `./build/examples/google_auth/google_auth_example`
-
-4.  **Test the Flow:**
-    *   The terminal will show "INFO: Server is running on port 18080".
-    *   Open your web browser and go to `http://localhost:18080/login`.
-    *   You should be redirected to the Google login page.
-    *   Log in and grant the requested permissions (openid, profile, email).
-    *   You will be redirected back to `http://localhost:18080/callback`.
-    *   Check the terminal where the example is running. It should print the received access token, token type, ID token payload, etc.
-
-    **Note:** The example uses a simple in-memory `std::map` to store the `state` and `code_verifier` between the `/login` and `/callback` requests. This is **not suitable for production** as it's insecure and doesn't handle multiple users or server restarts. A real application would need a proper session management mechanism (e.g., encrypted cookies, server-side session store).
-
-## Running Tests
-
-Unit tests are implemented using GoogleTest (fetched via CMake `FetchContent`).
-
-1.  Ensure the project is configured with testing enabled (default CMake option `MINIOAUTH2_ENABLE_TESTING=ON`).
-2.  Build the project as described above. This will also build the `minioauth2_tests` executable.
-3.  Run tests using CTest from the build directory:
-    ```bash
-    cd build
-    ctest # Or ctest -C Debug on Windows/Multi-config generators
-    ```
+Other providers: set `OAUTH_ISSUER` (discovery, also turns on ID token validation), or `OAUTH_AUTH_ENDPOINT`, `OAUTH_TOKEN_ENDPOINT` and `OAUTH_SCOPES`.
 
 ## License
 

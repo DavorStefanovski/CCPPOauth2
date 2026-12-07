@@ -75,3 +75,5 @@ lib/
 
 # Specific to this project example temp storage
 /examples/google_auth/session_store.tmp # If we add file-based session later 
+# Local self-signed dev certs
+.certs/
